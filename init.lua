@@ -346,6 +346,16 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+-- Markdown links: make `gf` open links even if they omit `.md`, and ignore
+-- `#headings` in the target (the same files work in Obsidian).
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "markdown",
+  callback = function()
+    vim.opt_local.suffixesadd:append(".md")
+    vim.opt_local.includeexpr = "substitute(v:fname, '#.*$', '', '')"
+  end,
+})
+
 -- Digital Brain: open the vault home page from anywhere
 local vault_home = vim.fn.fnamemodify(vim.fn.expand("~/Documents/DB/index.md"), ":p")
 
