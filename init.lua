@@ -21,8 +21,11 @@ local map = vim.keymap.set
 
 -- General
 map("n", "<leader>o", ":update<CR>",           { desc = "Save" })
-map("n", "<leader>C", "Config<CR>",            { desc = "Config"}) map("n", "<leader>w", ":write<CR>",            { desc = "Write" })
+map("n", "<leader>w", ":write<CR>",            { desc = "Write" })
+map("n", "<leader>C", ":Config<CR>",            { desc = "Config"})
 map("n", "<leader>q", ":quit<CR>",             { desc = "Quit" })
+map("n", "<leader>m", ":make<CR>",             { desc = "make" })
+
 
 -- Plugins
 map("n", "<leader>O", ":Oil<CR>",              { desc = "Open Oil" })
@@ -69,12 +72,15 @@ vim.opt.rtp:prepend(lazypath)
 require("lazy").setup({
   -- Colorscheme
   {
-    "edeneast/nightfox.nvim",
+    "sainnhe/everforest",
     lazy     = false,
     priority = 1000,
     config = function()
       vim.o.background = "dark"
-      vim.cmd.colorscheme("carbonfox")
+      vim.g.everforest_background = "medium"
+      vim.g.everforest_enable_italic = 1
+      vim.g.everforest_better_performance = 1
+      vim.cmd.colorscheme("everforest")
       vim.cmd(":hi statusline guibg=NONE")
     end,
   },
@@ -242,26 +248,19 @@ require("lazy").setup({
     end,
   },
 
-  -- Image display (Kitty / Ghostty protocol)
+  -- Inline images (Kitty graphics protocol)
   {
     "3rd/image.nvim",
-    dependencies = { "nvim-treesitter/nvim-treesitter" },
-    config = function()
-      require("image").setup({
-        backend = "kitty",
-        integrations = {
-          markdown = {
-            enabled                     = true,
-            clear_in_insert_mode        = false,
-            download_remote_images      = true,
-            only_render_image_at_cursor = false,
-            filetypes                   = { "markdown", "vimwiki" },
-          },
-        },
-        max_height_window_percentage = 50,
-        kitty_method                 = "normal",
-      })
-    end,
+    build = false,
+    opts = {
+      backend = "kitty",
+      processor = "magick_cli",
+      max_width_window_percentage = 100,
+      max_height_window_percentage = 90,
+      integrations = {
+        markdown = { enabled = true },
+      },
+    },
   },
 
   -- Dashboard
@@ -295,6 +294,99 @@ require("lazy").setup({
 }, {
   ui = { border = "rounded" },
 })
+
+-- Vault graph: render the Markdown link graph and open it as an image
+vim.api.nvim_create_user_command("VaultGraph", function()
+  local script = vim.fn.expand("~/.config/nvim/scripts/vault_graph.py")
+  local output = vim.fn.stdpath("cache") .. "/vault-graph.png"
+  local start = vim.api.nvim_buf_get_name(0)
+  if start == "" then start = vim.fn.getcwd() end
+
+  local result = vim.fn.system({ "python3", script, start, output })
+  if vim.v.shell_error ~= 0 then
+    vim.notify("Vault graph failed:\n" .. result, vim.log.levels.ERROR)
+    return
+  end
+
+  vim.cmd("tabnew " .. vim.fn.fnameescape(output))
+  vim.notify(vim.trim(result), vim.log.levels.INFO)
+end, { desc = "Render the current Markdown vault as a link graph" })
+
+map("n", "<leader>gv", ":VaultGraph<CR>", { desc = "Vault graph" })
+
+-- Zoom the image currently shown by image.nvim (e.g. the :VaultGraph tab).
+-- Buffer-local, so it only affects image buffers: + bigger, - smaller, 0 reset.
+local function image_set_zoom(percent)
+  local images = require("image").get_images({ buffer = vim.api.nvim_get_current_buf() })
+  if #images == 0 then
+    images = require("image").get_images({ window = vim.api.nvim_get_current_win() })
+  end
+  for _, img in ipairs(images) do
+    img.max_width_window_percentage = 100
+    img.max_height_window_percentage = percent
+    img:render()
+  end
+end
+
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "image_nvim",
+  callback = function(args)
+    local buf = args.buf
+    local function current_percent()
+      local img = require("image").get_images({ buffer = buf })[1]
+      return (img and img.max_height_window_percentage) or 90
+    end
+    vim.keymap.set("n", "+", function()
+      image_set_zoom(math.min(100, current_percent() + 10))
+    end, { buffer = buf, desc = "Zoom image in" })
+    vim.keymap.set("n", "-", function()
+      image_set_zoom(math.max(20, current_percent() - 10))
+    end, { buffer = buf, desc = "Zoom image out" })
+    vim.keymap.set("n", "0", function() image_set_zoom(90) end, { buffer = buf, desc = "Reset image zoom" })
+  end,
+})
+
+-- Digital Brain: open the vault home page from anywhere
+local vault_home = vim.fn.fnamemodify(vim.fn.expand("~/Documents/DB/index.md"), ":p")
+
+local function find_open_buffer(path)
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) then
+      local name = vim.api.nvim_buf_get_name(buf)
+      if name ~= "" and vim.fn.fnamemodify(name, ":p") == path then
+        return buf
+      end
+    end
+  end
+  return nil
+end
+
+vim.api.nvim_create_user_command("DigitalBrain", function(opts)
+  if vim.fn.filereadable(vault_home) == 0 then
+    vim.notify("Digital Brain not found: " .. vault_home, vim.log.levels.ERROR)
+    return
+  end
+
+  -- :DigitalBrain! always opens a new tab.
+  if opts.bang then
+    vim.cmd.tabedit(vim.fn.fnameescape(vault_home))
+    return
+  end
+
+  -- If the home page is already shown, jump to that window instead of duplicating it.
+  local buf = find_open_buffer(vault_home)
+  if buf then
+    local wins = vim.fn.win_findbuf(buf)
+    if #wins > 0 then
+      vim.api.nvim_set_current_win(wins[1])
+      return
+    end
+  end
+
+  vim.cmd.edit(vim.fn.fnameescape(vault_home))
+end, { bang = true, desc = "Open the Digital Brain vault home" })
+
+map("n", "<leader>db", ":DigitalBrain<CR>", { desc = "Digital Brain home" })
 
 -- LSP server configuration
 local capabilities = require("cmp_nvim_lsp").default_capabilities()
