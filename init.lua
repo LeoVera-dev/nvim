@@ -346,13 +346,49 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- Markdown links: make `gf` open links even if they omit `.md`, and ignore
--- `#headings` in the target (the same files work in Obsidian).
+-- Markdown links: resolve both the normal `[text](relative/path.md)` links and
+-- Obsidian `[[vault/path|text]]` wikilinks with `gf`.
+local function markdown_target_exists(path)
+  return vim.fn.filereadable(path) == 1
+    or vim.fn.filereadable(path .. ".md") == 1
+    or vim.fn.isdirectory(path) == 1
+end
+
+local function find_vault_root(start_dir)
+  local dir = start_dir
+  while dir and dir ~= "" do
+    if vim.fn.filereadable(dir .. "/index.md") == 1 or vim.fn.isdirectory(dir .. "/.obsidian") == 1 then
+      return dir
+    end
+    local parent = vim.fn.fnamemodify(dir, ":h")
+    if parent == dir then break end
+    dir = parent
+  end
+  return nil
+end
+
+function _G.MarkdownInclude(fname)
+  local target = fname:gsub("#.*$", "")
+  if target == "" then return fname end
+
+  local here = vim.fn.expand("%:p:h")
+  local relative = vim.fn.fnamemodify(here .. "/" .. target, ":p")
+  if markdown_target_exists(relative) then return target end
+
+  local root = find_vault_root(here)
+  if root then
+    local from_root = root .. "/" .. target:gsub("^%./", "")
+    if markdown_target_exists(from_root) then return from_root end
+  end
+
+  return target
+end
+
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "markdown",
   callback = function()
     vim.opt_local.suffixesadd:append(".md")
-    vim.opt_local.includeexpr = "substitute(v:fname, '#.*$', '', '')"
+    vim.opt_local.includeexpr = "v:lua.MarkdownInclude(v:fname)"
   end,
 })
 
