@@ -27,6 +27,7 @@ MD_LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 WIKI_LINK = re.compile(r"\[\[([^\]]+)\]\]")
 H1 = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 FENCE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE = re.compile(r"`[^`\n]*`")
 EXTERNAL = re.compile(r"^(?:[a-z]+://|mailto:|#)", re.IGNORECASE)
 
 BG = (45, 53, 59)
@@ -119,7 +120,7 @@ def build_graph(root: Path):
 
     edges = set()
     for src, info in notes.items():
-        body = FENCE.sub("", info["text"])
+        body = INLINE_CODE.sub("", FENCE.sub("", info["text"]))
         targets = list(MD_LINK.findall(body))
         targets += [wiki.split("|", 1)[0] for wiki in WIKI_LINK.findall(body)]
         for target in targets:
