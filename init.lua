@@ -69,7 +69,7 @@ vim.api.nvim_create_autocmd("PackChanged", {
 local gh = function(repo) return "https://github.com/" .. repo end
 
 vim.pack.add({
-  { src = gh("sainnhe/everforest") },
+  { src = gh("vague2k/vague.nvim") },
   { src = gh("stevearc/oil.nvim") },
   { src = gh("mbbill/undotree") },
   { src = gh("nvim-telescope/telescope.nvim") },
@@ -91,39 +91,11 @@ vim.pack.add({
   { src = gh("goolord/alpha-nvim") },
 })
 
--- Colorscheme: Everforest dark medium with transparency, matching Sylvan.
+-- Colorscheme: Vague — Sylvan's theme in his videos (black background, cool
+-- cyan/pastel highlights). Transparent so the black terminal shows through.
 vim.o.background = "dark"
-vim.g.everforest_background = "medium"
-vim.g.everforest_transparent_background = 2
-vim.g.everforest_better_performance = 1
-vim.g.everforest_enable_italic = 1
-vim.cmd.colorscheme("everforest")
-vim.cmd(":hi statusline guibg=NONE")
-
--- Black completion menu with Everforest text (from Sylvan's config).
-local function style_completion_menu()
-  vim.opt.pumblend = 0
-  local hl = vim.api.nvim_set_hl
-  local black = "#000000"
-  local selected = "#252525"
-  hl(0, "Pmenu", { fg = "#d3c6aa", bg = black })
-  hl(0, "PmenuSel", { fg = "#ffffff", bg = selected, bold = true })
-  hl(0, "PmenuKind", { fg = "#a7c080", bg = black })
-  hl(0, "PmenuKindSel", { fg = "#a7c080", bg = selected })
-  hl(0, "PmenuExtra", { fg = "#859289", bg = black })
-  hl(0, "PmenuExtraSel", { fg = "#a7b0a3", bg = selected })
-  hl(0, "PmenuMatch", { fg = "#e69875", bg = black, bold = true })
-  hl(0, "PmenuMatchSel", { fg = "#e69875", bg = selected, bold = true })
-  hl(0, "PmenuSbar", { bg = black })
-  hl(0, "PmenuThumb", { bg = "#555555" })
-  hl(0, "PmenuBorder", { fg = "#555555", bg = black })
-end
-
-vim.api.nvim_create_autocmd("ColorScheme", {
-  group = vim.api.nvim_create_augroup("completion_menu_colors", { clear = true }),
-  callback = style_completion_menu,
-})
-style_completion_menu()
+require("vague").setup({ transparent = true })
+vim.cmd.colorscheme("vague")
 
 -- File explorer
 require("oil").setup({

@@ -2,7 +2,7 @@
 
 Sylvan-style Neovim, managed with Neovim's built-in `vim.pack` (no lazy.nvim).
 
-- `sainnhe/everforest` — dark medium, transparent background, black completion menu
+- `vague2k/vague.nvim` — black background, cool cyan/blue highlights, transparent
 - Oil, Telescope, Undotree
 - Treesitter (main branch; parsers auto-install on first use)
 - Mason + nvim-lspconfig, cmp + LuaSnip
