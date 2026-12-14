@@ -263,26 +263,7 @@ dashboard.section.footer.val = '"seek nothing outside yourself"'
 alpha.setup(dashboard.opts)
 vim.cmd("autocmd FileType alpha setlocal nofoldenable")
 
--- Vault graph: render the Markdown link graph and open it as an image
-vim.api.nvim_create_user_command("VaultGraph", function()
-  local script = vim.fn.expand("~/.config/nvim/scripts/vault_graph.py")
-  local output = vim.fn.stdpath("cache") .. "/vault-graph.png"
-  local start = vim.api.nvim_buf_get_name(0)
-  if start == "" then start = vim.fn.getcwd() end
-
-  local result = vim.fn.system({ "python3", script, start, output })
-  if vim.v.shell_error ~= 0 then
-    vim.notify("Vault graph failed:\n" .. result, vim.log.levels.ERROR)
-    return
-  end
-
-  vim.cmd("tabnew " .. vim.fn.fnameescape(output))
-  vim.notify(vim.trim(result), vim.log.levels.INFO)
-end, { desc = "Render the current Markdown vault as a link graph" })
-
-map("n", "<leader>gv", ":VaultGraph<CR>", { desc = "Vault graph" })
-
--- Zoom the image currently shown by image.nvim (e.g. the :VaultGraph tab).
+-- Zoom the image currently shown by image.nvim.
 -- Buffer-local, so it only affects image buffers: + bigger, - smaller, 0 reset.
 local function image_set_zoom(percent)
   local images = require("image").get_images({ buffer = vim.api.nvim_get_current_buf() })
@@ -313,94 +294,6 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.keymap.set("n", "0", function() image_set_zoom(90) end, { buffer = buf, desc = "Reset image zoom" })
   end,
 })
-
--- Markdown links: resolve both the normal `[text](relative/path.md)` links and
--- Obsidian `[[vault/path|text]]` wikilinks with `gf`.
-local function markdown_target_exists(path)
-  return vim.fn.filereadable(path) == 1
-    or vim.fn.filereadable(path .. ".md") == 1
-    or vim.fn.isdirectory(path) == 1
-end
-
-local function find_vault_root(start_dir)
-  local dir = start_dir
-  while dir and dir ~= "" do
-    if vim.fn.filereadable(dir .. "/index.md") == 1 or vim.fn.isdirectory(dir .. "/.obsidian") == 1 then
-      return dir
-    end
-    local parent = vim.fn.fnamemodify(dir, ":h")
-    if parent == dir then break end
-    dir = parent
-  end
-  return nil
-end
-
-function _G.MarkdownInclude(fname)
-  local target = fname:gsub("#.*$", "")
-  if target == "" then return fname end
-
-  local here = vim.fn.expand("%:p:h")
-  local relative = vim.fn.fnamemodify(here .. "/" .. target, ":p")
-  if markdown_target_exists(relative) then return target end
-
-  local root = find_vault_root(here)
-  if root then
-    local from_root = root .. "/" .. target:gsub("^%./", "")
-    if markdown_target_exists(from_root) then return from_root end
-  end
-
-  return target
-end
-
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "markdown",
-  callback = function()
-    vim.opt_local.suffixesadd:append(".md")
-    vim.opt_local.includeexpr = "v:lua.MarkdownInclude(v:fname)"
-  end,
-})
-
--- Digital Brain: open the vault home page from anywhere
-local vault_home = vim.fn.fnamemodify(vim.fn.expand("~/Documents/DB/index.md"), ":p")
-
-local function find_open_buffer(path)
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) then
-      local name = vim.api.nvim_buf_get_name(buf)
-      if name ~= "" and vim.fn.fnamemodify(name, ":p") == path then
-        return buf
-      end
-    end
-  end
-  return nil
-end
-
-vim.api.nvim_create_user_command("DigitalBrain", function(opts)
-  if vim.fn.filereadable(vault_home) == 0 then
-    vim.notify("Digital Brain not found: " .. vault_home, vim.log.levels.ERROR)
-    return
-  end
-
-  -- :DigitalBrain! always opens a new tab.
-  if opts.bang then
-    vim.cmd.tabedit(vim.fn.fnameescape(vault_home))
-    return
-  end
-
-  -- If the home page is already shown, jump to that window instead of duplicating it.
-  local buf = find_open_buffer(vault_home)
-  if buf then
-    local wins = vim.fn.win_findbuf(buf)
-    if #wins > 0 then
-      vim.api.nvim_set_current_win(wins[1])
-      return
-    end
-  end
-
-  vim.cmd.edit(vim.fn.fnameescape(vault_home))
-end, { bang = true, desc = "Open the Digital Brain vault home" })
-
-map("n", "<leader>db", ":DigitalBrain<CR>", { desc = "Digital Brain home" })
 
 -- LSP server configuration
 local capabilities = require("cmp_nvim_lsp").default_capabilities()
